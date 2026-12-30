@@ -1,3 +1,5 @@
+import time
+
 from core.grid import GRID, neighbors
 from core.scenarios import UNCERTAIN
 
@@ -18,7 +20,8 @@ def results(grid, state, move, slippery):
     return outcomes
 
 
-def or_search(grid, state, goal, slippery, path, limit):
+def or_search(grid, state, goal, slippery, path, limit, count):
+    count[0] += 1
     if state == goal:
         return "DICH"
     if state in path or limit == 0:
@@ -27,17 +30,17 @@ def or_search(grid, state, goal, slippery, path, limit):
         outcomes = results(grid, state, move, slippery)
         if not outcomes:
             continue
-        plan = and_search(grid, outcomes, goal, slippery, path | {state}, limit - 1)
+        plan = and_search(grid, outcomes, goal, slippery, path | {state}, limit - 1, count)
         if plan is not None:
             return (name, plan)
     return None
 
 
-def and_search(grid, states, goal, slippery, path, limit):
+def and_search(grid, states, goal, slippery, path, limit, count):
     """Moi ket qua co the xay ra deu phai co ke hoach."""
     plans = {}
     for s in states:
-        plan = or_search(grid, s, goal, slippery, path, limit)
+        plan = or_search(grid, s, goal, slippery, path, limit, count)
         if plan is None:
             return None
         plans[s] = plan
@@ -45,11 +48,13 @@ def and_search(grid, states, goal, slippery, path, limit):
 
 
 def and_or_search(grid, start, goal, slippery, max_depth=20):
+    t0, count, plan = time.perf_counter(), [0], None
     for limit in range(max_depth + 1):  # tang dan do sau de ke hoach ngan
-        plan = or_search(grid, start, goal, set(slippery), frozenset(), limit)
+        plan = or_search(grid, start, goal, set(slippery), frozenset(), limit, count)
         if plan is not None:
-            return plan
-    return None
+            break
+    return {"success": plan is not None, "plan": plan, "nodes_explored": count[0],
+            "execution_time": time.perf_counter() - t0}
 
 
 def print_plan(plan, indent=0):
@@ -67,5 +72,9 @@ def print_plan(plan, indent=0):
 
 
 if __name__ == "__main__":
-    plan = and_or_search(GRID, UNCERTAIN["start"], UNCERTAIN["goal"], UNCERTAIN["slippery"])
-    print_plan(plan) if plan else print("Khong co ke hoach")
+    result = and_or_search(GRID, UNCERTAIN["start"], UNCERTAIN["goal"], UNCERTAIN["slippery"])
+    if result["success"]:
+        print_plan(result["plan"])
+    else:
+        print("Khong co ke hoach")
+    print("So node:", result["nodes_explored"])

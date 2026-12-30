@@ -16,7 +16,7 @@ PATHFINDING = {"start": ROBOTS["R1"]["start"],
 
 # 3. Local Search
 PICKING = {"start": ROBOTS["R1"]["start"],
-           "items": [pickup_cell(GRID, o["shelf"]) for o in ORDERS.values()]}
+           "items": {k: pickup_cell(GRID, o["shelf"]) for k, o in ORDERS.items()}}
 
 # 4. CSP
 ASSIGNMENT = {"capacity": {k: r["capacity"] for k, r in ROBOTS.items()},

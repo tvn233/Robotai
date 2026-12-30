@@ -1,5 +1,7 @@
 import heapq
+import time
 
+from core.result import path_result
 from core.grid import GRID, neighbors, build_path
 from core.scenarios import PATHFINDING
 
@@ -10,7 +12,8 @@ def heuristic(a, b):
 
 
 def astar(grid, start, goal):
-    """Tra ve (duong_di, so_o_da_duyet). duong_di = None neu khong co duong."""
+    """Tra ve dict theo mau trong core/result.py."""
+    t0 = time.perf_counter()
     heap = [(heuristic(start, goal), 0, start)]  # (f, g, o)
     parent = {start: None}
     cost = {start: 0}
@@ -21,16 +24,14 @@ def astar(grid, start, goal):
             continue  # ban ghi cu, bo qua
         explored += 1
         if cur == goal:
-            return build_path(parent, goal), explored
+            return path_result(build_path(parent, goal), explored, t0)
         for nxt in neighbors(grid, cur):
             if g + 1 < cost.get(nxt, float("inf")):
                 cost[nxt] = g + 1
                 parent[nxt] = cur
                 heapq.heappush(heap, (g + 1 + heuristic(nxt, goal), g + 1, nxt))
-    return None, explored
+    return path_result(None, explored, t0)
 
 
 if __name__ == "__main__":
-    path, explored = astar(GRID, PATHFINDING["start"], PATHFINDING["goal"])
-    print("Duong di:", path)
-    print("So o da duyet:", explored)
+    print(astar(GRID, PATHFINDING["start"], PATHFINDING["goal"]))
