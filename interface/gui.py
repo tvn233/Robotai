@@ -1,0 +1,224 @@
+# Giao dien mo phong kho. Chay: python -m interface.gui
+import random
+import tkinter as tk
+from tkinter import ttk
+
+from algorithms.adversarial.minimax import choose_move
+from algorithms.complex_environment.and_or_search import and_or_search
+from algorithms.csp.backtracking import backtracking
+from algorithms.informed.astar import astar
+from algorithms.local_search.hill_climbing import hill_climbing
+from algorithms.uninformed.bfs import bfs
+from core.big_map import DROPS, GRID, ROBOTS, SHELVES
+from core.grid import FREE, OBSTACLE, SHELF, neighbors, pickup_cell
+from core.grid import GRID as SMALL
+from core.products import PRODUCTS
+from core.scenarios import ADVERSARIAL, ASSIGNMENT, UNCERTAIN
+from main import step
+from management.inventory_manager import InventoryManager
+from management.order_manager import OrderManager
+from management.robot_manager import RobotManager
+
+CELL, FRAMES = 44, 8
+BG, PANEL = "#0f172a", "#1e293b"
+COLORS = ["#3b82f6", "#f97316", "#22c55e", "#a855f7", "#ec4899", "#14b8a6"]
+START, GOAL = (13, 0), pickup_cell(GRID, (1, 14))
+ITEMS = {sid: pickup_cell(GRID, SHELVES[sid]["position"]) for sid in ("S004", "S001", "S010", "S005")}
+# Them thuat toan moi: them 1 dong. Tim duong thi ham nhan (grid, start, goal)
+PATH_ALGOS = {"BFS": bfs, "A*": astar}
+OTHER_ALGOS = {
+    "Hill Climbing": lambda g: hill_climbing(g, START, ITEMS),
+    "Backtracking": lambda g: backtracking(ASSIGNMENT["capacity"], ASSIGNMENT["orders"]),
+    "AND-OR": lambda g: and_or_search(SMALL, UNCERTAIN["start"], UNCERTAIN["goal"],
+                                      UNCERTAIN["slippery"]),
+    "Minimax": lambda g: choose_move(SMALL, ADVERSARIAL["robot1"], ADVERSARIAL["robot2"],
+                                     ADVERSARIAL["item"], ADVERSARIAL["max_depth"]),
+}
+
+
+class App:
+    def __init__(self, root):
+        self.root = root
+        root.title("Robot dieu phoi hang trong kho")
+        root.configure(bg=BG)
+        style = ttk.Style()
+        style.theme_use("clam")
+        style.configure("TButton", padding=6, font=("Segoe UI", 10))
+        style.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground="white",
+                        rowheight=22)
+        self.canvas = tk.Canvas(root, width=CELL * len(GRID[0]), height=CELL * len(GRID),
+                                bg=BG, highlightthickness=0)
+        self.canvas.grid(row=0, column=0, padx=10, pady=10, sticky="n")
+        self.canvas.bind("<Button-1>", self.toggle_obstacle)
+        side = tk.Frame(root, bg=BG)
+        side.grid(row=0, column=1, sticky="n", padx=(0, 10), pady=10)
+        for i, (text, cmd) in enumerate([("Chay / Dung", self.toggle), ("1 buoc", self.tick),
+                                         ("Them don", self.add_order), ("Lam lai", self.reset)]):
+            ttk.Button(side, text=text, command=cmd, width=11).grid(row=0, column=i, padx=2)
+        self.algo = ttk.Combobox(side, values=[*PATH_ALGOS, *OTHER_ALGOS], state="readonly")
+        self.algo.set("A*")
+        self.algo.grid(row=1, column=0, columnspan=2, pady=8, sticky="ew")
+        ttk.Button(side, text="Chay thuat toan", command=self.demo).grid(
+            row=1, column=2, columnspan=2, sticky="ew")
+        self.robot_table = self.table(side, 2, ("Robot", "Trang thai", "Don", "Tai"), 6)
+        self.order_table = self.table(side, 3, ("Don", "Trang thai", "Uu tien", "San pham"), 7)
+        self.log = tk.Text(side, width=56, height=9, wrap="word", bg=PANEL, fg="#e2e8f0",
+                           relief="flat", font=("Consolas", 9))
+        self.log.grid(row=4, column=0, columnspan=4, sticky="ew")
+        self.running = False
+        self.reset()
+        self.loop()
+
+    def table(self, parent, row, columns, height):
+        t = ttk.Treeview(parent, columns=columns, show="headings", height=height)
+        for c in columns:
+            t.heading(c, text=c)
+            t.column(c, width=98, anchor="center")
+        t.grid(row=row, column=0, columnspan=4, pady=(0, 8), sticky="ew")
+        return t
+
+    def reset(self):
+        self.running, self.time, self.path, self.frame = False, 0, [], 0
+        self.grid = [row[:] for row in GRID]
+        self.orders = OrderManager()
+        self.inventory = InventoryManager(shelves=SHELVES)
+        self.robots = RobotManager(ROBOTS)
+        self.previous = {}
+        self.log.delete("1.0", "end")
+        for _ in range(8):
+            self.add_order()
+
+    def write(self, text):
+        self.log.insert("end", text + "\n")
+        self.log.see("end")
+
+    def add_order(self):
+        items = {p: random.randint(1, 2) for p in random.sample(list(PRODUCTS), 2)}
+        oid = f"ORD{len(self.orders.orders) + 1:03}"
+        self.orders.add(oid, items, urgent=random.random() < 0.2)
+        self.write(f"{oid}: {items}")
+        self.draw()
+
+    def toggle(self):
+        self.running = not self.running
+
+    def tick(self):
+        if self.orders.all_closed() and len(self.robots.idle()) == len(self.robots.robots):
+            self.running = False
+            return
+        self.time, self.path = self.time + 1, []
+        self.previous = {k: v["position"] for k, v in self.robots.robots.items()}
+        for line in step(self.grid, self.orders, self.inventory, self.robots, DROPS):
+            self.write(f"t={self.time} {line}")
+        self.frame = 0
+        self.draw()
+
+    def loop(self):
+        if self.frame < FRAMES:
+            self.frame += 1
+            self.draw_robots()
+        elif self.running:
+            self.tick()
+        self.root.after(45, self.loop)
+
+    def toggle_obstacle(self, event):
+        cell = (event.y // CELL, event.x // CELL)
+        r, c = cell
+        if not (0 <= r < len(GRID) and 0 <= c < len(GRID[0])) or GRID[r][c] == SHELF:
+            return
+        keep = {*DROPS, *(pickup_cell(GRID, s["position"]) for s in SHELVES.values())}
+        keep |= {p for x in self.robots.robots.values() for p in (x["position"], x["home"])}
+        if cell in keep:
+            return self.write("Khong dat vat can o day")
+        old = self.grid[r][c]
+        self.grid[r][c] = FREE if old == OBSTACLE else OBSTACLE
+        free = [(i, j) for i, row in enumerate(self.grid) for j, v in enumerate(row) if v == FREE]
+        seen, todo = {free[0]}, [free[0]]
+        while todo:
+            for n in neighbors(self.grid, todo.pop()):
+                if n not in seen:
+                    seen.add(n)
+                    todo.append(n)
+        if len(seen) < len(free):  # khong cho chia cat kho
+            self.grid[r][c] = old
+            self.write("Vat can nay chan mat loi di")
+        self.path = []
+        self.draw()
+
+    def demo(self):
+        self.running = False
+        name = self.algo.get()
+        if name in PATH_ALGOS:
+            res = PATH_ALGOS[name](self.grid, START, GOAL)
+            self.path = res["path"]
+            res = {k: v for k, v in res.items() if k != "path"}
+        else:
+            try:
+                res = OTHER_ALGOS[name](self.grid)
+            except StopIteration:
+                res = "Khong chay duoc voi vat can hien tai"
+        small = " (tren ban do nho 8x10)" if name in ("AND-OR", "Minimax") else ""
+        self.write(f"--- {name}{small}: {res}")
+        self.draw()
+
+    def box(self, cell, pad, shape="rectangle", **kw):
+        r, c = cell
+        draw = getattr(self.canvas, "create_" + shape)
+        draw(c * CELL + pad, r * CELL + pad, (c + 1) * CELL - pad, (r + 1) * CELL - pad, **kw)
+
+    def text(self, cell, text, color="white", **kw):
+        self.canvas.create_text((cell[1] + .5) * CELL, (cell[0] + .5) * CELL,
+                                text=text, fill=color, font=("Segoe UI", 8, "bold"), **kw)
+
+    def draw(self):
+        self.canvas.delete("all")
+        for r, row in enumerate(self.grid):
+            for c, v in enumerate(row):
+                self.box((r, c), 1, fill=PANEL, outline="")
+                if v == SHELF:
+                    self.box((r, c), 3, fill="#92633a", outline="#c08a55", width=2)
+                elif v == OBSTACLE:
+                    self.box((r, c), 4, fill="#dc2626", outline="")
+                    self.text((r, c), "X")
+        for sid, s in SHELVES.items():
+            self.box(s["position"], 3, fill="#d97706", outline="#fde68a", width=2)
+            self.text(s["position"], sid)
+        for cell in DROPS:
+            self.box(cell, 3, fill="#15803d", outline="#86efac", width=2)
+            self.text(cell, "GIAO")
+        for i, x in enumerate(self.robots.robots.values()):
+            self.box(x["home"], 4, outline=COLORS[i], width=2, dash=(3, 2))
+        for cell in self.path:
+            self.box(cell, 16, "oval", fill="#facc15", outline="")
+        for i, x in enumerate(self.robots.robots.values()):
+            if x["assigned_tasks"]:
+                self.box(x["assigned_tasks"][0]["cell"], 12, "oval", outline=COLORS[i], width=3)
+        self.draw_robots()
+        self.robot_table.delete(*self.robot_table.get_children())
+        for i, (rid, x) in enumerate(self.robots.robots.items()):
+            self.robot_table.insert("", "end", tags=(rid,), values=(
+                rid, x["status"], x["current_order"] or "-", f"{x['current_load']}/{x['capacity']}"))
+            self.robot_table.tag_configure(rid, foreground=COLORS[i])
+        self.order_table.delete(*self.order_table.get_children())
+        ordered = sorted(self.orders.orders.values(), key=lambda o: o["status"] in ("DONE", "FAILED"))
+        for o in ordered:
+            self.order_table.insert("", "end", values=(
+                o["id"], o["status"], "KHAN" if o["urgent"] else "",
+                " ".join(f"{p}x{q}" for p, q in o["items"].items())))
+
+    def draw_robots(self):
+        self.canvas.delete("robot")
+        t = self.frame / FRAMES
+        for i, (rid, x) in enumerate(self.robots.robots.items()):
+            r1, c1 = x["position"]
+            r0, c0 = self.previous.get(rid, x["position"])
+            cell = (r0 + (r1 - r0) * t, c0 + (c1 - c0) * t)
+            self.box(cell, 5, "oval", fill=COLORS[i], outline="white", width=2, tags="robot")
+            label = f"{rid}\n{x['current_load']}" if x["current_load"] else rid
+            self.text(cell, label, tags="robot")
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    App(root)
+    root.mainloop()

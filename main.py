@@ -8,7 +8,7 @@ from management.task_allocator import allocate
 from traffic.traffic_manager import move_step
 
 
-def step(grid, orders, inventory, robot_manager):
+def step(grid, orders, inventory, robot_manager, drops=(DROP_OFF_POINT,)):
     """Mot don vi thoi gian cua mo phong. Giao dien co the goi ham nay roi ve lai."""
     allocate(grid, orders, inventory, robot_manager)
     robots, targets, log = robot_manager.robots, {}, []
@@ -25,12 +25,13 @@ def step(grid, orders, inventory, robot_manager):
                 continue
             r["status"], targets[rid] = "MOVING", task["cell"]
         elif r.get("carried"):
-            if r["position"] == DROP_OFF_POINT:
+            if r["position"] in drops:
                 orders.complete_tasks(r.pop("carried"))
                 log.append(f"{rid} giao hang cua {r['current_order']}")
                 r.update(current_load=0, current_order=None, urgent=False, status="RETURNING")
                 continue
-            r["status"], targets[rid] = "RETURNING", DROP_OFF_POINT
+            r["status"] = "RETURNING"
+            targets[rid] = min(drops, key=lambda d: abs(d[0] - r["position"][0]) + abs(d[1] - r["position"][1]))
         elif r["position"] == r["home"]:
             r.update(status="IDLE", wait_time=0)
         else:
