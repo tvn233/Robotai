@@ -3,12 +3,18 @@ import random
 import tkinter as tk
 from tkinter import ttk
 
+from algorithms.adversarial.alpha_beta import choose_move as alpha_beta_move
 from algorithms.adversarial.minimax import choose_move
 from algorithms.complex_environment.and_or_search import and_or_search
+from algorithms.complex_environment.sensorless_search import sensorless_search
 from algorithms.csp.backtracking import backtracking
+from algorithms.csp.forward_checking import forward_checking
 from algorithms.informed.astar import astar
+from algorithms.informed.gbfs import gbfs
 from algorithms.local_search.hill_climbing import hill_climbing
+from algorithms.local_search.simulated_annealing import simulated_annealing
 from algorithms.uninformed.bfs import bfs
+from algorithms.uninformed.dfs import dfs
 from core.big_map import DROPS, GRID, ROBOTS, SHELVES
 from core.grid import FREE, OBSTACLE, SHELF, neighbors, pickup_cell
 from core.grid import GRID as SMALL
@@ -25,14 +31,20 @@ COLORS = ["#3b82f6", "#f97316", "#22c55e", "#a855f7", "#ec4899", "#14b8a6"]
 START, GOAL = (13, 0), pickup_cell(GRID, (1, 14))
 ITEMS = {sid: pickup_cell(GRID, SHELVES[sid]["position"]) for sid in ("S004", "S001", "S010", "S005")}
 # Them thuat toan moi: them 1 dong. Tim duong thi ham nhan (grid, start, goal)
-PATH_ALGOS = {"BFS": bfs, "A*": astar}
+PATH_ALGOS = {"BFS": bfs, "DFS": dfs, "A*": astar, "GBFS": gbfs}
+SENSORLESS_BELIEF = [UNCERTAIN["start"], (0, 3), (3, 0)]
 OTHER_ALGOS = {
     "Hill Climbing": lambda g: hill_climbing(g, START, ITEMS),
+    "Simulated Annealing": lambda g: simulated_annealing(g, START, ITEMS),
     "Backtracking": lambda g: backtracking(ASSIGNMENT["capacity"], ASSIGNMENT["orders"]),
+    "Forward Checking": lambda g: forward_checking(ASSIGNMENT["capacity"], ASSIGNMENT["orders"]),
     "AND-OR": lambda g: and_or_search(SMALL, UNCERTAIN["start"], UNCERTAIN["goal"],
                                       UNCERTAIN["slippery"]),
+    "Sensorless": lambda g: sensorless_search(SMALL, SENSORLESS_BELIEF, UNCERTAIN["goal"]),
     "Minimax": lambda g: choose_move(SMALL, ADVERSARIAL["robot1"], ADVERSARIAL["robot2"],
                                      ADVERSARIAL["item"], ADVERSARIAL["max_depth"]),
+    "Alpha-Beta": lambda g: alpha_beta_move(SMALL, ADVERSARIAL["robot1"], ADVERSARIAL["robot2"],
+                                            ADVERSARIAL["item"], ADVERSARIAL["max_depth"]),
 }
 
 
@@ -157,7 +169,11 @@ class App:
                 res = OTHER_ALGOS[name](self.grid)
             except StopIteration:
                 res = "Khong chay duoc voi vat can hien tai"
-        small = " (tren ban do nho 8x10)" if name in ("AND-OR", "Minimax") else ""
+        small = (
+            " (tren ban do nho 8x10)"
+            if name in ("AND-OR", "Sensorless", "Minimax", "Alpha-Beta")
+            else ""
+        )
         self.write(f"--- {name}{small}: {res}")
         self.draw()
 

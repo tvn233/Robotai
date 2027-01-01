@@ -21,14 +21,14 @@ Dự án môn **Trí tuệ Nhân tạo (AI)** xây dựng hệ thống mô phỏ
 
 | Nhóm thuật toán | Thành viên 1 (TV1) | Thành viên 2 (TV2) | Thành viên 3 (TV3) |
 | :--- | :--- | :--- | :--- |
-| **1. Uninformed Search** | `BFS` (`algorithms/uninformed/bfs.py`) | `DFS` *(dự kiến)* | `UCS` *(dự kiến)* |
-| **2. Informed Search** | `A*` (`algorithms/informed/astar.py`) | `GBFS` *(dự kiến)* | `RBFS` *(dự kiến)* |
-| **3. Local Search** | `Hill Climbing` (`algorithms/local_search/hill_climbing.py`) | `Simulated Annealing` *(dự kiến)* | `Local Beam Search` *(dự kiến)* |
-| **4. CSP** | `Backtracking` (`algorithms/csp/backtracking.py`) | `Backtracking + Forward Checking` *(dự kiến)* | `Backtracking + MRV` *(dự kiến)* |
-| **5. Complex Environment** | `AND-OR Search` (`algorithms/complex_environment/and_or_search.py`) | `Sensorless Search` *(dự kiến)* | `Partially Observable` *(dự kiến)* |
-| **6. Adversarial Search** | `Minimax` (`algorithms/adversarial/minimax.py`) | `Alpha-Beta Pruning` *(dự kiến)* | `Expectimax` *(dự kiến)* |
+| **1. Uninformed Search** | `BFS` (`algorithms/uninformed/bfs.py`) | `DFS` (`algorithms/uninformed/dfs.py`) | `UCS` *(dự kiến)* |
+| **2. Informed Search** | `A*` (`algorithms/informed/astar.py`) | `GBFS` (`algorithms/informed/gbfs.py`) | `RBFS` *(dự kiến)* |
+| **3. Local Search** | `Hill Climbing` (`algorithms/local_search/hill_climbing.py`) | `Simulated Annealing` (`algorithms/local_search/simulated_annealing.py`) | `Local Beam Search` *(dự kiến)* |
+| **4. CSP** | `Backtracking` (`algorithms/csp/backtracking.py`) | `Backtracking + Forward Checking` (`algorithms/csp/forward_checking.py`) | `Backtracking + MRV` *(dự kiến)* |
+| **5. Complex Environment** | `AND-OR Search` (`algorithms/complex_environment/and_or_search.py`) | `Sensorless Search` (`algorithms/complex_environment/sensorless_search.py`) | `Partially Observable` *(dự kiến)* |
+| **6. Adversarial Search** | `Minimax` (`algorithms/adversarial/minimax.py`) | `Alpha-Beta Pruning` (`algorithms/adversarial/alpha_beta.py`) | `Expectimax` *(dự kiến)* |
 
-> **Trạng thái hiện tại trong repo**: Đã hoàn thiện khung hệ thống, quản lý kho, điều phối va chạm, giao diện GUI và 6 thuật toán nền tảng của TV1. TV2 và TV3 bổ sung các thuật toán còn lại vào đúng thư mục con trong `algorithms/` và đăng ký thêm vào `interface/gui.py`.
+> **Trạng thái hiện tại trong repo**: Đã hoàn thiện khung hệ thống, quản lý kho, điều phối va chạm, giao diện GUI và 12 thuật toán của TV1 & TV2. TV3 bổ sung 6 thuật toán còn lại vào đúng thư mục con trong `algorithms/` và đăng ký thêm vào `interface/gui.py`.
 
 ---
 
@@ -46,17 +46,23 @@ Robotai/
 │   └── result.py                            # Hàm path_result() chuẩn hóa output tìm đường
 ├── algorithms/                              # 6 nhóm thuật toán AI
 │   ├── uninformed/
-│   │   └── bfs.py                           # Breadth-First Search
+│   │   ├── bfs.py                           # Breadth-First Search (TV1)
+│   │   └── dfs.py                           # Depth-First Search (TV2)
 │   ├── informed/
-│   │   └── astar.py                         # A* Search (heuristic Manhattan)
+│   │   ├── astar.py                         # A* Search - heuristic Manhattan (TV1)
+│   │   └── gbfs.py                          # Greedy Best-First Search (TV2)
 │   ├── local_search/
-│   │   └── hill_climbing.py                 # Hill Climbing (hoán đổi cặp tối ưu thứ tự lấy hàng)
+│   │   ├── hill_climbing.py                 # Hill Climbing (TV1)
+│   │   └── simulated_annealing.py           # Simulated Annealing (TV2)
 │   ├── csp/
-│   │   └── backtracking.py                  # Backtracking phân công đơn hàng theo tải trọng robot
+│   │   ├── backtracking.py                  # Backtracking (TV1)
+│   │   └── forward_checking.py              # Backtracking + Forward Checking (TV2)
 │   ├── complex_environment/
-│   │   └── and_or_search.py                 # AND-OR Graph Search cho sàn trơn bất định (iterative deepening)
+│   │   ├── and_or_search.py                 # AND-OR Graph Search (TV1)
+│   │   └── sensorless_search.py             # Sensorless / Conformant Search (TV2)
 │   └── adversarial/
-│       └── minimax.py                       # Minimax 2 robot cạnh tranh lấy hàng (R1=MAX, R2=MIN)
+│       ├── minimax.py                       # Minimax (TV1)
+│       └── alpha_beta.py                    # Alpha-Beta Pruning (TV2)
 ├── management/                              # Quản lý vận hành kho
 │   ├── inventory_manager.py                 # Kiểm tra tồn kho, tách đơn thành task vừa tải trọng, trừ tồn kho
 │   ├── order_manager.py                     # Hàng đợi đơn hàng (ưu tiên đơn khẩn, FIFO)
@@ -101,15 +107,21 @@ Chạy thử 5 đơn hàng mẫu (`ORD001`–`ORD005`, gồm đơn khẩn và đ
 ```bash
 # Uninformed & Informed Search
 python3 -m algorithms.uninformed.bfs
+python3 -m algorithms.uninformed.dfs
 python3 -m algorithms.informed.astar
+python3 -m algorithms.informed.gbfs
 
 # Local Search & CSP
 python3 -m algorithms.local_search.hill_climbing
+python3 -m algorithms.local_search.simulated_annealing
 python3 -m algorithms.csp.backtracking
+python3 -m algorithms.csp.forward_checking
 
 # Complex Environment & Adversarial Search
 python3 -m algorithms.complex_environment.and_or_search
+python3 -m algorithms.complex_environment.sensorless_search
 python3 -m algorithms.adversarial.minimax
+python3 -m algorithms.adversarial.alpha_beta
 
 # Tìm đường lại khi có vật cản động
 python3 -m planning.replanner
