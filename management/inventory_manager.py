@@ -15,7 +15,7 @@ class InventoryManager:
         return all(p in self.products and q > 0 and self.total_stock(p) >= q
                    for p, q in items.items())
 
-    def split_into_tasks(self, order_id, items, max_load):
+    def split_into_tasks(self, order_id, items, max_load, only_shelf=None):
         """Chia don thanh cac task (ke, san pham, so luong), moi task vua 1 robot."""
         tasks = []
         for product, need in items.items():
@@ -24,6 +24,8 @@ class InventoryManager:
             if per_task == 0:
                 return None  # 1 san pham nang hon suc tai
             for shelf_id, shelf in self.shelves.items():
+                if only_shelf and shelf_id not in only_shelf:
+                    continue
                 have = min(need, shelf["stock"].get(product, 0))
                 while have > 0:
                     qty = min(have, per_task)

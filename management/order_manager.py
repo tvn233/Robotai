@@ -4,11 +4,11 @@ class OrderManager:
     def __init__(self):
         self.orders = {}
 
-    def add(self, order_id, items, urgent=False):
+    def add(self, order_id, items, urgent=False, shelf=None):
         if order_id in self.orders:
             raise ValueError("Trung ma don " + order_id)
         self.orders[order_id] = {"id": order_id, "items": items, "urgent": urgent,
-                                 "status": "WAITING", "remaining": 0}
+                                 "status": "WAITING", "remaining": 0, "shelf": shelf}
 
     def waiting(self):
         queue = [o for o in self.orders.values() if o["status"] == "WAITING"]

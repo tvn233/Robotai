@@ -26,6 +26,11 @@ def pickup_cell(grid, shelf):
     return next(neighbors(grid, shelf))
 
 
+def pickup_cells(grid, shelf):
+    """Moi o loi di ke ben ke hang, robot dung o nao cung lay duoc."""
+    return list(neighbors(grid, shelf))
+
+
 def build_path(parent, goal):
     path = []
     while goal is not None:

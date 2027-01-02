@@ -13,5 +13,8 @@ class RobotManager:
     def idle(self):
         return [r for r in self.robots.values() if r["status"] == "IDLE"]
 
+    def all_home(self):
+        return all(r["status"] == "IDLE" and r["position"] == r["home"] for r in self.robots.values())
+
     def max_capacity(self):
         return max(r["capacity"] for r in self.robots.values())

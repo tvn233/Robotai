@@ -10,10 +10,13 @@ from traffic.traffic_manager import move_step
 
 def step(grid, orders, inventory, robot_manager, drops=(DROP_OFF_POINT,)):
     """Mot don vi thoi gian cua mo phong. Giao dien co the goi ham nay roi ve lai."""
-    allocate(grid, orders, inventory, robot_manager)
-    robots, targets, log = robot_manager.robots, {}, []
+    log = []
+    allocate(grid, orders, inventory, robot_manager, drops, log)
+    robots, targets = robot_manager.robots, {}
     for rid, r in robots.items():
         if r["status"] == "IDLE":
+            if r["position"] != r["home"]:  # bi day di thi quay ve cho dau
+                targets[rid] = r["home"]
             continue
         if r["assigned_tasks"]:
             task = r["assigned_tasks"][0]
@@ -45,7 +48,7 @@ def run(orders, inventory, robot_manager, max_steps=500, verbose=True):
         for line in step(GRID, orders, inventory, robot_manager):
             if verbose:
                 print(f"t={t:3} {line}")
-        if orders.all_closed() and len(robot_manager.idle()) == len(robot_manager.robots):
+        if orders.all_closed() and robot_manager.all_home():
             return t
     return None  # qua so buoc cho phep
 

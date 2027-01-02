@@ -19,6 +19,7 @@ from core.big_map import DROPS, GRID, ROBOTS, SHELVES
 from core.grid import FREE, OBSTACLE, SHELF, neighbors, pickup_cell
 from core.grid import GRID as SMALL
 from core.products import PRODUCTS
+from core.random_data import random_shelves
 from core.scenarios import ADVERSARIAL, ASSIGNMENT, UNCERTAIN
 from main import step
 from management.inventory_manager import InventoryManager
@@ -61,7 +62,8 @@ class App:
         self.canvas = tk.Canvas(root, width=CELL * len(GRID[0]), height=CELL * len(GRID),
                                 bg=BG, highlightthickness=0)
         self.canvas.grid(row=0, column=0, padx=10, pady=10, sticky="n")
-        self.canvas.bind("<Button-1>", self.toggle_obstacle)
+        self.canvas.bind("<Button-1>", self.click)
+        self.canvas.bind("<Motion>", self.hover)
         side = tk.Frame(root, bg=BG)
         side.grid(row=0, column=1, sticky="n", padx=(0, 10), pady=10)
         for i, (text, cmd) in enumerate([("Chay / Dung", self.toggle), ("1 buoc", self.tick),
@@ -77,7 +79,18 @@ class App:
         self.log = tk.Text(side, width=56, height=9, wrap="word", bg=PANEL, fg="#e2e8f0",
                            relief="flat", font=("Consolas", 9))
         self.log.grid(row=4, column=0, columnspan=4, sticky="ew")
-        self.running = False
+        ttk.Button(side, text="Hang ngau nhien", command=self.new_goods).grid(
+            row=5, column=0, columnspan=4, sticky="ew", pady=(8, 0))
+        manual = tk.Frame(side, bg=BG)
+        manual.grid(row=6, column=0, columnspan=4, sticky="ew", pady=(6, 0))
+        ttk.Button(manual, text="Xoa het don", command=self.clear_orders).pack(side="left")
+        tk.Label(manual, text=" So luong:", bg=BG, fg="white").pack(side="left")
+        self.qty = ttk.Spinbox(manual, from_=1, to=10, width=4)
+        self.qty.set(1)
+        self.qty.pack(side="left")
+        self.where = tk.Label(manual, bg=BG, fg="#facc15", font=("Consolas", 10, "bold"))
+        self.where.pack(side="left", padx=10)
+        self.running, self.shelves = False, SHELVES
         self.reset()
         self.loop()
 
@@ -89,33 +102,58 @@ class App:
         t.grid(row=row, column=0, columnspan=4, pady=(0, 8), sticky="ew")
         return t
 
+    def new_goods(self):
+        self.shelves = random_shelves(GRID)
+        self.reset()
+        for sid, s in self.shelves.items():
+            self.write(f"{sid} {s['position']}: {s['stock']}")
+
     def reset(self):
+        self.manual = False
         self.running, self.time, self.path, self.frame = False, 0, [], 0
         self.grid = [row[:] for row in GRID]
         self.orders = OrderManager()
-        self.inventory = InventoryManager(shelves=SHELVES)
+        self.inventory = InventoryManager(shelves=self.shelves)
         self.robots = RobotManager(ROBOTS)
         self.previous = {}
         self.log.delete("1.0", "end")
-        for _ in range(8):
+        for _ in range(5):
             self.add_order()
 
     def write(self, text):
         self.log.insert("end", text + "\n")
         self.log.see("end")
 
+    def pending_shelves(self):
+        """Cac ke dang cho robot toi lay."""
+        pending = {t["shelf"] for x in self.robots.robots.values() for t in x["assigned_tasks"]}
+        for o in self.orders.waiting():
+            pending |= set(o["shelf"] or ())
+        return pending
+
     def add_order(self):
-        items = {p: random.randint(1, 2) for p in random.sample(list(PRODUCTS), 2)}
+        """Don ngau nhien: toi da 2 ke chua co ai lay, moi ke 1 loai hang."""
+        busy, items, chosen = self.pending_shelves(), {}, []
+        free = [(k, v) for k, v in self.inventory.shelves.items() if k not in busy]
+        for sid, shelf in random.sample(free, len(free)):
+            product = next((p for p, q in shelf["stock"].items() if q >= 2 and p not in items), None)
+            if product:
+                items[product] = random.randint(1, 2)
+                chosen.append(sid)
+            if len(chosen) == 2:
+                break
+        if not chosen:
+            return self.write("Ke nao cung dang co robot lay, doi mot chut")
         oid = f"ORD{len(self.orders.orders) + 1:03}"
-        self.orders.add(oid, items, urgent=random.random() < 0.2)
-        self.write(f"{oid}: {items}")
+        self.orders.add(oid, items, urgent=random.random() < 0.2, shelf=chosen)
+        self.write(f"{oid}: {items} tai {', '.join(chosen)}")
         self.draw()
 
     def toggle(self):
         self.running = not self.running
 
     def tick(self):
-        if self.orders.all_closed() and len(self.robots.idle()) == len(self.robots.robots):
+        if self.orders.all_closed() and self.robots.all_home():
             self.running = False
             return
         self.time, self.path = self.time + 1, []
@@ -133,12 +171,50 @@ class App:
             self.tick()
         self.root.after(45, self.loop)
 
+    def hover(self, event):
+        self.where.config(text=f"(hang {event.y // CELL}, cot {event.x // CELL})")
+
+    def click(self, event):
+        cell = (event.y // CELL, event.x // CELL)
+        if 0 <= cell[0] < len(GRID) and 0 <= cell[1] < len(GRID[0]) and GRID[cell[0]][cell[1]] == SHELF:
+            self.order_at(cell)
+        else:
+            self.toggle_obstacle(event)
+
+    def order_at(self, cell):
+        """Dat don lay hang tai dung ke vua bam; he thong chon robot gan nhat."""
+        shelves, qty = self.inventory.shelves, int(self.qty.get())
+        sid = next((k for k, v in shelves.items() if v["position"] == cell), None)
+        if sid is None:  # ke chua co hang
+            sid = f"S{len(shelves) + 1:03}"
+            shelves[sid] = {"position": cell, "stock": {}}
+        stock = shelves[sid]["stock"]
+        product = next((p for p, q in stock.items() if q > 0), None) or random.choice(list(PRODUCTS))
+        # che do tu dat: dat dung so hang can lay, lay xong la ke trong
+        if self.manual or stock.get(product, 0) < qty:
+            stock[product] = stock.get(product, 0) + qty
+        oid = f"ORD{len(self.orders.orders) + 1:03}"
+        self.orders.add(oid, {product: qty}, urgent=True, shelf=[sid])
+        self.write(f"{oid}: {qty} {product} tai {sid}, ke o hang {cell[0]} cot {cell[1]}")
+        self.running = True
+        self.draw()
+
+    def clear_orders(self):
+        self.reset()
+        self.manual = True
+        self.inventory.shelves.clear()  # kho trong, chi co hang ban dat
+        self.orders = OrderManager()
+        self.log.delete("1.0", "end")
+        self.write("Bam vao mot ke de dat don")
+        self.draw()
+
     def toggle_obstacle(self, event):
         cell = (event.y // CELL, event.x // CELL)
         r, c = cell
         if not (0 <= r < len(GRID) and 0 <= c < len(GRID[0])) or GRID[r][c] == SHELF:
             return
-        keep = {*DROPS, *(pickup_cell(GRID, s["position"]) for s in SHELVES.values())}
+        keep = {*DROPS, *(pickup_cell(GRID, s["position"]) for s in self.inventory.shelves.values())}
+        keep |= {t["cell"] for x in self.robots.robots.values() for t in x["assigned_tasks"]}
         keep |= {p for x in self.robots.robots.values() for p in (x["position"], x["home"])}
         if cell in keep:
             return self.write("Khong dat vat can o day")
@@ -196,7 +272,10 @@ class App:
                 elif v == OBSTACLE:
                     self.box((r, c), 4, fill="#dc2626", outline="")
                     self.text((r, c), "X")
-        for sid, s in SHELVES.items():
+        pending = self.pending_shelves()  # chi sang ke dang cho lay
+        for sid, s in self.inventory.shelves.items():
+            if sid not in pending:
+                continue
             self.box(s["position"], 3, fill="#d97706", outline="#fde68a", width=2)
             self.text(s["position"], sid)
         for cell in DROPS:
